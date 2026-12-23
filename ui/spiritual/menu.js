@@ -13,7 +13,7 @@ function make(tag, { data, on, ...properties } = {}, ...children) {
 const button = (label, onClick, properties) =>
   make("button", { type: "button", textContent: label, on: { click: onClick }, ...properties });
 
-/** The menu that opens over a dragon: a row of columns, each opened by a choice in the last. */
+/** The menu that opens for a dragon: a row of columns, each opened by a choice in the last. */
 export class Menu {
   #dragon = null;
   #trails = new Map(); // Where you left off in each dragon, until the window closes.
@@ -123,21 +123,18 @@ export class Menu {
     row.scrollLeft = row.scrollWidth;
   }
 
-  /** Puts the menu over its dragon, moving it only as far as it must to stay in the window. */
+  /** Puts the menu at the left of the window, below the dragon's head if there is room. */
   #place() {
     const gap = 16;
     const picture = this.stage.getBoundingClientRect();
-    const [x, y] = this.#dragon.menu;
     const { style } = this.element;
     const bottom = picture.bottom - picture.height * 0.036 - 32; // Leaves the artist's credit in view.
-    const wantedTop = picture.top + (y / PICTURE.height) * picture.height;
+    const wantedTop = picture.top + (this.#dragon.menuTop / PICTURE.height) * picture.height;
     const top = Math.max(gap, Math.min(wantedTop, bottom - 320));
     style.top = `${top}px`;
     style.height = `${Math.min(bottom - top, 620)}px`;
     style.maxWidth = `${window.innerWidth - gap * 2}px`;
-    style.left = "0"; // Measured from the edge, so that its own width isn't squeezed.
-    const wantedLeft = picture.left + (x / PICTURE.width) * picture.width;
-    style.left = `${Math.max(gap, Math.min(wantedLeft, window.innerWidth - gap - this.element.offsetWidth))}px`;
+    style.left = `${gap}px`;
   }
 
   #list({ parent, groups }, index) {
