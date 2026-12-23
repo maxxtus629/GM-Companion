@@ -15,7 +15,7 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -44,12 +44,22 @@ jobs:
         if: steps.version.outputs.new
         with:
           node-version: 22
+      - name: Reuse the libraries built last time
+        if: steps.version.outputs.new
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: mac-build-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: mac-build-
       - name: Build the Mac app
         if: steps.version.outputs.new
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: |
+          rm -rf src-tauri/target/universal-apple-darwin # The last version's files, if any.
           npm ci
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           npm run tauri build -- --target universal-apple-darwin
