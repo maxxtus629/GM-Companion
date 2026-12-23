@@ -383,6 +383,31 @@ textarea {
   font: 16px/1.5 var(--engraved);
 }
 
+/* Lists on a page line up with its fields, and the rows reach a little past them. */
+.related :is(.row, .add, .empty) {
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  padding-left: 8px;
+}
+
+.related form {
+  padding: 4px 0;
+}
+
+.related select {
+  margin-top: 6px;
+}
+
+.attached {
+  display: grid;
+  grid-template-columns: 1fr 26px;
+}
+
+.attached .row {
+  width: calc(100% + 8px);
+  margin-right: 0;
+}
+
 .stat {
   display: grid;
   grid-template-columns: 1fr 92px 26px;
