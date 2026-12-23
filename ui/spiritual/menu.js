@@ -1,4 +1,4 @@
-import { columnsFor, COSMERE_STATS, KINDS, stepInto } from "./campaign.js";
+import { attaches, columnsFor, COSMERE_STATS, followable, KINDS, stepInto, trailTo } from "./campaign.js";
 import { PICTURE } from "./dragons.js";
 
 /** Makes an element. Text always goes in as text, never as HTML. */
@@ -38,15 +38,6 @@ export class Menu {
   open(dragon) {
     this.#dragon = dragon;
     this.#adding = null;
-    // Something on the way there may have been moved or deleted from another dragon.
-    const trail = this.#trails.get(dragon.kind) ?? [];
-    const intact = trail.every(({ id }, index) => {
-      const entry = this.campaign.get(id);
-      if (!entry) return false;
-      const previous = trail[index - 1];
-      return previous?.id === id || entry.parent === (previous?.id ?? null);
-    });
-    if (!intact) this.#trails.delete(dragon.kind);
     this.element.replaceChildren();
     this.element.style.setProperty("--tint", dragon.tint);
     this.element.hidden = false;
@@ -72,6 +63,10 @@ export class Menu {
   /** Replaces everything to the right of a column with the given steps. */
   #go(column, ...steps) {
     this.#adding = null;
+    // If that page is already open further left, go back to it instead of opening it twice.
+    const [step] = steps;
+    const open = step?.page ? this.#trail.slice(0, column).findIndex(({ id, page }) => page && id === step.id) : -1;
+    if (open !== -1) [column, steps] = [open, [step]];
     this.#trails.set(this.#dragon.kind, [...this.#trail.slice(0, column), ...steps]);
     this.#render();
     this.element.querySelector(`[data-column="${column}"] [aria-current]`)?.focus({ focusVisible: false });
@@ -93,9 +88,14 @@ export class Menu {
   #render() {
     const scrolls = [...this.element.querySelectorAll(".column")].map((column) => column.scrollTop);
     const before = this.element.querySelector(".columns")?.scrollLeft ?? 0;
+    const shown = [...this.element.querySelectorAll(".column")].map((column) => column.dataset.shows);
     this.#forgetMaps();
 
-    const columns = columnsFor(this.campaign, this.#dragon.kind, this.#trail).map((column, index) =>
+    // Something along the way may have been moved, detached or deleted.
+    const { kind } = this.#dragon;
+    this.#trails.set(kind, followable(this.campaign, kind, this.#trail));
+
+    const columns = columnsFor(this.campaign, kind, this.#trail).map((column, index) =>
       column.page ? this.#page(this.campaign.get(column.page), index) : this.#list(column, index),
     );
     this.element.replaceChildren(
@@ -110,8 +110,7 @@ export class Menu {
     this.#place();
 
     columns.forEach((column, index) => {
-      // The newest column starts at its top, since it may be showing something else now.
-      if (index < columns.length - 1 || this.#adding) column.scrollTop = scrolls[index] ?? 0;
+      if (column.dataset.shows === shown[index]) column.scrollTop = scrolls[index];
     });
     const row = this.element.querySelector(".columns");
     row.scrollLeft = before;
@@ -141,49 +140,54 @@ export class Menu {
     style.left = `${Math.max(gap, Math.min(wantedLeft, window.innerWidth - gap - this.element.offsetWidth))}px`;
   }
 
-  #list({ parent, kinds }, index) {
+  #list({ parent, groups }, index) {
     const tab = this.#dragon.kind;
-    const chosen = this.#trail[index];
-    const column = make("div", { className: "column", data: { column: index } });
+    const column = make("div", { className: "column", data: { column: index, shows: `list ${parent}` } });
 
-    if (parent !== null && tab !== "npc") {
-      const { name } = this.campaign.get(parent);
+    const entry = this.campaign.get(parent);
+    if (entry?.kind === tab) {
       column.append(
-        button(`About ${name}`, () => this.#go(index, { id: parent, page: true }), {
+        button(`About ${entry.name}`, () => this.#go(index, { id: parent, page: true }), {
           className: "row about",
-          ariaCurrent: chosen?.id === parent ? "true" : null,
+          ariaCurrent: this.#trail[index]?.id === parent ? "true" : null,
         }),
       );
     }
-    for (const kind of kinds) {
-      const entries = this.campaign.inside(parent, kind);
-      const { one, many } = KINDS[kind];
-      const adding = this.#adding?.column === index && this.#adding.kind === kind;
-      let heading = many;
-      if (tab === "npc" && kind === "npc" && parent === null) heading = "People without a place";
-      else if (parent !== null) heading = `${many} in ${this.campaign.get(parent).name}`;
-
+    for (const { kind, heading, entries } of groups) {
       column.append(
         make(
           "section",
           {},
           make("h2", { textContent: heading }),
-          ...entries.map((entry) => {
-            const step = stepInto(this.campaign, tab, entry);
-            return button(entry.name, () => this.#go(index, step), {
-              className: step.page ? "row" : "row leads-on",
-              ariaCurrent: chosen?.id === entry.id ? "true" : null,
-              data: { id: entry.id },
-            });
-          }),
-          entries.length || adding ? null : make("p", { className: "empty", textContent: "None yet" }),
-          adding
-            ? this.#nameField(kind, parent, index)
-            : button(`Add ${one}`, () => this.#startAdding(index, kind), { className: "add", data: { add: kind } }),
+          ...entries.map((entry) => this.#row(entry, stepInto(this.campaign, tab, entry), index)),
+          this.#isAdding(index, kind) || entries.length ? null : this.#none(),
+          this.#adder(kind, parent, index),
         ),
       );
     }
     return column;
+  }
+
+  #none() {
+    return make("p", { className: "empty", textContent: "None yet" });
+  }
+
+  #row(entry, step, index) {
+    return button(entry.name, () => this.#go(index, step), {
+      className: step.page ? "row" : "row leads-on",
+      ariaCurrent: this.#trail[index]?.id === entry.id ? "true" : null,
+      data: { id: entry.id },
+    });
+  }
+
+  #isAdding(index, kind) {
+    return this.#adding?.column === index && this.#adding.kind === kind;
+  }
+
+  /** The button for adding an entry, or the field for naming it once that has been pressed. */
+  #adder(kind, parent, index, label = `Add ${KINDS[kind].one}`) {
+    if (this.#isAdding(index, kind)) return this.#nameField(kind, parent, index);
+    return button(label, () => this.#startAdding(index, kind), { className: "add", data: { add: kind } });
   }
 
   #nameField(kind, parent, index) {
@@ -193,7 +197,8 @@ export class Menu {
       if (!name) return this.#stopAdding();
       const entry = this.campaign.add(kind, name, parent);
       this.save();
-      this.#go(index, stepInto(this.campaign, this.#dragon.kind, entry));
+      const onPage = this.#trail[index - 1]?.page;
+      this.#go(index, onPage ? { id: entry.id, page: true } : stepInto(this.campaign, this.#dragon.kind, entry));
     };
     const label = `Name of the new ${KINDS[kind].one}`;
     return make(
@@ -207,7 +212,7 @@ export class Menu {
   /** The last column: everything about one entry. */
   #page(entry, index) {
     const kind = KINDS[entry.kind];
-    const page = make("article", { className: "column page", data: { column: index } });
+    const page = make("article", { className: "column page", data: { column: index, shows: `page ${entry.id}` } });
 
     const name = make("input", { className: "name", ariaLabel: "Name", value: entry.name, autocomplete: "off" });
     name.addEventListener("input", () => {
@@ -223,11 +228,14 @@ export class Menu {
     if (kind.playedBy) page.append(this.#field("Played by", entry, "playedBy", "input"));
     if (kind.map) page.append(this.#map(entry));
     page.append(this.#field(kind.text, entry, "text", "textarea"));
+    for (const [related, heading] of Object.entries(kind.related)) {
+      page.append(this.#related(entry, related, heading, index));
+    }
     if (kind.stats) page.append(this.#stats(entry));
-    if (kind.inside) page.append(this.#homePicker(entry));
+    if (kind.inside.length) page.append(this.#homePicker(entry, index));
 
     const actions = make("footer");
-    if (kind.inside === entry.kind && !this.campaign.inside(entry.id, entry.kind).length) {
+    if (entry.kind === this.#dragon.kind && kind.inside.includes(entry.kind) && !this.campaign.inside(entry.id, entry.kind).length) {
       const label = entry.kind === "place" ? `Add a place inside ${entry.name}` : `Add a storyline inside ${entry.name}`;
       actions.append(
         button(label, () => {
@@ -250,28 +258,73 @@ export class Menu {
     return make("label", {}, make("span", { textContent: label }), field);
   }
 
-  #homePicker(entry) {
+  /** Connected entries, listed on a page. Choosing one opens its page to the right. */
+  #related(entry, kind, heading, index) {
+    const entries = this.campaign.related(entry, kind);
+    const attached = attaches(entry.kind, kind);
+    const change = (action, other) => {
+      this.campaign[action](entry, other);
+      this.save();
+      this.#showAgain(entry, index);
+    };
+    const rows = entries.map((other) => {
+      const row = this.#row(other, { id: other.id, page: true }, index);
+      if (!attached) return row;
+      const label = `Detach ${other.name}`;
+      const detach = button("×", () => change("detach", other), { className: "remove", ariaLabel: label, title: label });
+      return make("div", { className: "attached" }, row, detach);
+    });
+    return make(
+      "section",
+      { className: "related" },
+      make("h2", { textContent: heading }),
+      ...rows,
+      entries.length || this.#isAdding(index, kind) ? null : this.#none(),
+      this.#adder(kind, entry.id, index, attached ? `Add new ${KINDS[kind].one}` : undefined),
+      attached ? this.#attachPicker(entries, kind, (other) => change("attach", other)) : null,
+    );
+  }
+
+  /** Redraws after an entry's connections change, following its page if it is now listed elsewhere. */
+  #showAgain(entry, index) {
+    const tab = this.#dragon.kind;
+    const stillThere = followable(this.campaign, tab, this.#trail).length >= index;
+    if (stillThere || entry.kind !== tab) this.#render();
+    else this.#go(0, ...trailTo(this.campaign, entry));
+  }
+
+  #attachPicker(entries, kind, attach) {
+    const { one } = KINDS[kind];
+    const others = this.campaign.all(kind).filter((other) => !entries.includes(other));
+    if (!others.length) return null;
+    const label = `Attach ${one}…`;
+    const picker = make(
+      "select",
+      { ariaLabel: label },
+      make("option", { value: "", textContent: label }),
+      ...others
+        .map((other) => ({ id: other.id, name: this.campaign.pathName(other) }))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+        .map(({ id, name }) => make("option", { value: id, textContent: name })),
+    );
+    picker.addEventListener("change", () => picker.value && attach(this.campaign.get(picker.value)));
+    return picker;
+  }
+
+  #homePicker(entry, index) {
     const picker = make(
       "select",
       {},
-      make("option", { value: "", textContent: entry.kind === "npc" ? "No place" : "Nothing (top level)" }),
+      make("option", { value: "", textContent: KINDS[entry.kind].home.none }),
       ...this.campaign.homesFor(entry).map(({ id, name }) => make("option", { value: id, textContent: name })),
     );
     picker.value = entry.parent ?? "";
     picker.addEventListener("change", () => {
       entry.parent = picker.value || null;
       this.save();
-      this.#showWhereItIs(entry);
+      this.#showAgain(entry, index);
     });
-    return make("label", {}, make("span", { textContent: entry.kind === "npc" ? "Found in" : "Inside" }), picker);
-  }
-
-  /** Follows an entry to its new home, with its page still open. */
-  #showWhereItIs(entry) {
-    const steps = this.campaign.path(entry.id).map(({ id }) => ({ id, page: false }));
-    const tab = this.#dragon.kind;
-    const last = stepInto(this.campaign, tab, entry);
-    this.#go(0, ...steps.slice(0, -1), last, ...(last.page ? [] : [{ id: entry.id, page: true }]));
+    return make("label", {}, make("span", { textContent: KINDS[entry.kind].home.label }), picker);
   }
 
   #stats(entry) {
@@ -379,8 +432,11 @@ export class Menu {
   #deleteButton(entry) {
     const place = make("div", { className: "delete" });
     const ask = () => {
-      const holds = this.campaign.entries.some((other) => other.parent === entry.id);
-      const question = `Delete ${entry.name}?${holds ? " Whatever is inside it moves up a level." : ""}`;
+      const held = this.campaign.entries.filter((other) => other.parent === entry.id);
+      const hasSessions = entry.kind === "plot" && this.campaign.related(entry, "session").length > 0;
+      const isOwner = held.some((other) => other.kind === "item");
+      const kept = isOwner ? " Their items are kept, without an owner." : " Whatever is inside it moves up a level.";
+      const question = `Delete ${entry.name}?${held.length ? kept : ""}${hasSessions ? " Its sessions are kept." : ""}`;
       const keep = button("Keep", reset);
       place.replaceChildren(
         make("p", { textContent: question }),
