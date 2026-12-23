@@ -1,0 +1,46 @@
+name: Check
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Build the Mac app
+        run: npm run tauri build -- --target universal-apple-darwin --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Install from the disk image and open it
+        run: |
+          hdiutil attach src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg -mountpoint /tmp/dmg -nobrowse
+          cp -R "/tmp/dmg/GM Companion.app" /Applications/
+          codesign --verify --deep --strict "/Applications/GM Companion.app"
+          open "/Applications/GM Companion.app"
+          sleep 15
+          screencapture -x screenshot.png || true
+          windows=$(swift -e '
+            import CoreGraphics
+            let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String: Any]]
+            print(all.filter { $0["kCGWindowOwnerName"] as? String == "GM Companion" && $0["kCGWindowLayer"] as? Int == 0 }.count)
+          ')
+          echo "Windows open: $windows"
+          test "$windows" = 3
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshot
+          path: screenshot.png
+          if-no-files-found: ignore

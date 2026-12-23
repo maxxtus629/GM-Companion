@@ -1,0 +1,61 @@
+name: Release
+
+# Publishes a new download whenever main has a version number that hasn't been released yet.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Is this version new?
+        id: version
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -qxF "$tag" <<< "$existing"; then
+            echo "$tag is already released, so there is nothing to do."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Is the update key set up?
+        if: steps.version.outputs.new
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY repository secret, then run this again."
+            exit 1
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.version.outputs.new
+        with:
+          node-version: 22
+      - name: Build the Mac app
+        if: steps.version.outputs.new
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          npm ci
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          npm run tauri build -- --target universal-apple-darwin
+          node scripts/prepare-release.mjs src-tauri/target/universal-apple-darwin/release/bundle
+      - name: Publish the download
+        if: steps.version.outputs.new
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" release/* \
+            --target "$GITHUB_SHA" --title "GM Companion ${{ steps.version.outputs.tag }}" --generate-notes
