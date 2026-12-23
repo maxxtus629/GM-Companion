@@ -1,3 +1,4 @@
+mod notes;
 mod updates;
 
 use tauri::{
@@ -61,6 +62,13 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            notes::load_notes,
+            notes::save_notes,
+            notes::load_picture,
+            notes::save_picture,
+            notes::delete_picture,
+        ])
         .menu(menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             CHECK_FOR_UPDATES => updates::check(app, true),

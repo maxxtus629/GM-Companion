@@ -5,12 +5,23 @@
   "identifier": "io.github.maxxtus629.gm-companion",
   "build": { "frontendDist": "../ui" },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       { "label": "physical", "title": "The Physical Realm", "x": 20, "y": 60, "width": 460, "height": 600 },
       { "label": "cognitive", "title": "The Cognitive Realm", "x": 490, "y": 60, "width": 460, "height": 600 },
-      { "label": "spiritual", "title": "The Spiritual Realm", "x": 960, "y": 60, "width": 460, "height": 600 }
+      {
+        "label": "spiritual",
+        "title": "The Spiritual Realm",
+        "url": "spiritual.html",
+        "x": 440,
+        "y": 110,
+        "width": 920,
+        "height": 700,
+        "minWidth": 560,
+        "minHeight": 460
+      }
     ],
-    "security": { "csp": "default-src 'self'" }
+    "security": { "csp": "default-src 'self'; img-src 'self' blob:; connect-src ipc: http://ipc.localhost" }
   },
   "bundle": {
     "active": true,
