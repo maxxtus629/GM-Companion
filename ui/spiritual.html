@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>The Spiritual Realm</title>
+    <link rel="stylesheet" href="spiritual/spiritual.css" />
+    <script type="module" src="spiritual/main.js"></script>
+  </head>
+  <body>
+    <main id="stage">
+      <img id="backdrop" alt="" />
+      <svg id="tints" viewBox="0 0 2000 1520" aria-hidden="true"></svg>
+      <nav id="dragons" aria-label="Notes"></nav>
+      <section id="stand-in" hidden>
+        <p>This is a stand-in. Choose Esther Hi’ilani Candari’s dragon picture from your Mac to see it here.</p>
+        <button type="button" data-choose-picture>Choose picture…</button>
+      </section>
+      <button type="button" id="change-picture" data-choose-picture hidden>Change picture…</button>
+      <p id="credit" hidden>Art by Esther Hi’ilani Candari</p>
+    </main>
+    <section id="menu" role="dialog" aria-labelledby="menu-title" hidden></section>
+    <dialog id="map-viewer" aria-label="Map"></dialog>
+    <p id="problem" role="alert" hidden></p>
+    <input id="picture-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+  </body>
+</html>

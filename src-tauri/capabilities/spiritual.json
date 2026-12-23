@@ -1,0 +1,12 @@
+{
+  "identifier": "spiritual",
+  "description": "Only the game master's window can read or change the notes.",
+  "windows": ["spiritual"],
+  "permissions": [
+    "allow-load-notes",
+    "allow-save-notes",
+    "allow-load-picture",
+    "allow-save-picture",
+    "allow-delete-picture"
+  ]
+}

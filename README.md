@@ -1,6 +1,13 @@
 # GM Companion
 
-A Mac app for organizing and running tabletop RPG sessions. This first version opens three empty windows: The Physical Realm, The Cognitive Realm and The Spiritual Realm.
+A Mac app for organizing and running tabletop RPG sessions. It opens three windows:
+
+- **The Spiritual Realm** is for the game master only. Each dragon opens a set of notes: Plot, Sessions, Locations, NPCs, Players and Items.
+- **The Physical Realm** and **The Cognitive Realm** are empty for now.
+
+Notes save as you type, on your Mac only, in `~/Library/Application Support/io.github.maxxtus629.gm-companion`.
+
+The dragon picture is by Esther Hi’ilani Candari. It isn't included in this repository or in the app, so the Spiritual window asks you to choose your own copy the first time.
 
 ## Install
 
@@ -23,7 +30,7 @@ npm install
 npm run tauri dev
 ```
 
-The windows are listed in `src-tauri/tauri.conf.json`.
+The windows are listed in `src-tauri/tauri.conf.json`. The dragons, their tabs and their clickable areas are in `ui/spiritual/dragons.js`. Run the tests with `npm test`.
 
 ## Release
 
