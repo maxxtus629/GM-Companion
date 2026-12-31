@@ -59,7 +59,7 @@ export const KINDS = {
     inside: ["place"],
     home: { label: "Inside", none: "Nothing (top level)" },
     text: "Description",
-    map: true,
+    maps: true,
     related: { npc: "People here", session: "Sessions here" },
   },
 };
@@ -84,6 +84,8 @@ export const COSMERE_STATS = [
 ];
 
 export class Campaign {
+  atlas = null; // The maps, which say how places connect. See maps/atlas.js.
+
   constructor(entries = []) {
     this.entries = entries;
   }
@@ -164,6 +166,12 @@ export class Campaign {
     return this.#inOrder(kind, ({ id }) => entry.attached?.includes(id));
   }
 
+  /** Places joined to this one by a path on a point crawl. */
+  neighbors(entry) {
+    const found = entry.kind === "place" ? (this.atlas?.neighbors(entry.id) ?? []) : [];
+    return this.#inOrder("place", ({ id }) => found.includes(id));
+  }
+
   /** The entry and everything it sits inside, outermost first. */
   path(id) {
     const path = [];
@@ -213,7 +221,8 @@ export function followable(campaign, tab, trail) {
     const previous = trail[index - 1];
     if (previous?.page) {
       const from = campaign.get(previous.id);
-      return !Object.keys(KINDS[from.kind].related).some((kind) => campaign.related(from, kind).includes(entry));
+      const related = Object.keys(KINDS[from.kind].related).some((kind) => campaign.related(from, kind).includes(entry));
+      return !related && !campaign.neighbors(from).includes(entry);
     }
     if (previous?.id === id) return !page;
     const column = columnsFor(campaign, tab, trail.slice(0, index)).at(-1);

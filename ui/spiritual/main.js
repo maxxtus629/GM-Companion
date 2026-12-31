@@ -1,7 +1,20 @@
+import { Atlas } from "../maps/atlas.js";
 import { Campaign } from "./campaign.js";
 import { DRAGONS, PICTURE } from "./dragons.js";
+import { MapEditor } from "./map-editor.js";
 import { Menu } from "./menu.js";
-import { deletePicture, loadNotes, loadPicture, noteSaver, savePicture } from "./storage.js";
+import {
+  deletePicture,
+  loadMaps,
+  loadNotes,
+  loadPicture,
+  onMapsChanged,
+  saveMaps,
+  saveNotes,
+  savePicture,
+  saver,
+  showPhysical,
+} from "../storage.js";
 
 const find = (selector) => document.querySelector(selector);
 const backdrop = find("#backdrop");
@@ -103,32 +116,61 @@ async function start() {
   }
 
   let campaign;
+  let atlas;
   try {
     campaign = Campaign.parse(await loadNotes());
+    atlas = Atlas.parse(await loadMaps());
+    if (atlas.adopt(campaign.entries)) {
+      await saveMaps(atlas.toString()); // First, so the maps are safe before the notes let go of them.
+      await saveNotes(campaign.toString());
+    }
   } catch (error) {
     // Stop here, because opening a menu now could save empty notes over the real ones.
     showProblem(`Your notes couldn't be opened, so nothing has been changed: ${error}`);
     return;
   }
+  campaign.atlas = atlas;
 
-  const save = noteSaver(
-    () => campaign.toString(),
-    (error) => showProblem(error && `Your last change couldn't be saved: ${error}`),
-  );
+  const onSaved = (error) => showProblem(error && `Your last change couldn't be saved: ${error}`);
+  const save = saver(saveNotes, () => campaign.toString(), onSaved);
+  const keepMaps = saver(saveMaps, () => atlas.toString(), onSaved);
+  const view = async (map) => {
+    atlas.show(map);
+    keepMaps();
+    try {
+      await showPhysical();
+    } catch (error) {
+      showProblem(`The Physical window couldn't be opened: ${error}`);
+    }
+  };
+  const editor = new MapEditor({
+    element: find("#map-editor"),
+    campaign,
+    atlas,
+    saveNotes: save,
+    saveMaps: keepMaps,
+    onView: view,
+    onClose: () => menu.refresh(),
+  });
   const menu = new Menu({
     element: find("#menu"),
-    viewer: find("#map-viewer"),
+    editor: {
+      get open() {
+        return find("#map-editor").open;
+      },
+      edit: (map, url) => editor.open(map, url).catch((error) => showProblem(`The map couldn't be opened: ${error}`)),
+    },
     stage: find("#stage"),
     campaign,
     save,
     maps: {
+      atlas,
+      save: keepMaps,
+      view,
       load: loadPicture,
-      remove: deletePicture,
-      choose: (id, done) =>
-        choosePicture(async (file) => {
-          await savePicture(id, file);
-          done();
-        }),
+      savePicture,
+      removePicture: deletePicture,
+      choose: choosePicture,
     },
     onProblem: showProblem,
     onToggle: (dragon) => {
@@ -138,6 +180,15 @@ async function start() {
     },
   });
   addDragons((dragon) => menu.open(dragon));
+
+  onMapsChanged("spiritual", async () => {
+    try {
+      Object.assign(atlas, Atlas.parse(await loadMaps()));
+      editor.refresh();
+    } catch (error) {
+      showProblem(`The maps couldn't be read again: ${error}`);
+    }
+  });
 }
 
 start();
