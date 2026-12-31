@@ -1,17 +1,7 @@
+import { button, make } from "../elements.js";
 import { attaches, columnsFor, COSMERE_STATS, followable, KINDS, stepInto, trailTo } from "./campaign.js";
 import { PICTURE } from "./dragons.js";
-
-/** Makes an element. Text always goes in as text, never as HTML. */
-function make(tag, { data, on, ...properties } = {}, ...children) {
-  const element = Object.assign(document.createElement(tag), properties);
-  Object.assign(element.dataset, data);
-  for (const [event, handler] of Object.entries(on ?? {})) element.addEventListener(event, handler);
-  element.append(...children.filter((child) => child != null));
-  return element;
-}
-
-const button = (label, onClick, properties) =>
-  make("button", { type: "button", textContent: label, on: { click: onClick }, ...properties });
+import { labelPicker } from "./map-editor.js";
 
 /** The menu that opens for a dragon: a row of columns, each opened by a choice in the last. */
 export class Menu {
@@ -20,15 +10,15 @@ export class Menu {
   #adding = null; // The column and kind of the entry being named, if any.
   #mapUrls = [];
 
-  constructor({ element, viewer, stage, campaign, save, maps, onProblem, onToggle }) {
-    Object.assign(this, { element, viewer, stage, campaign, save, maps, onProblem, onToggle });
+  constructor({ element, editor, stage, campaign, save, maps, onProblem, onToggle }) {
+    Object.assign(this, { element, editor, stage, campaign, save, maps, onProblem, onToggle });
     window.addEventListener("resize", () => {
       if (!this.#dragon) return;
       this.#place();
       this.#showNewestColumn();
     });
     window.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || !this.#dragon || viewer.open) return;
+      if (event.key !== "Escape" || !this.#dragon || editor.open) return;
       event.preventDefault();
       if (this.#adding) this.#stopAdding();
       else this.close();
@@ -223,10 +213,15 @@ export class Menu {
     page.append(name);
 
     if (kind.playedBy) page.append(this.#field("Played by", entry, "playedBy", "input"));
-    if (kind.map) page.append(this.#map(entry));
+    if (kind.maps) page.append(this.#maps(entry, index));
     page.append(this.#field(kind.text, entry, "text", "textarea"));
     for (const [related, heading] of Object.entries(kind.related)) {
       page.append(this.#related(entry, related, heading, index));
+    }
+    const neighbors = this.campaign.neighbors(entry);
+    if (neighbors.length) {
+      const rows = neighbors.map((other) => this.#row(other, { id: other.id, page: true }, index));
+      page.append(make("section", { className: "related" }, make("h2", { textContent: "Connected places" }), ...rows));
     }
     if (kind.stats) page.append(this.#stats(entry));
     if (kind.inside.length) page.append(this.#homePicker(entry, index));
@@ -372,54 +367,123 @@ export class Menu {
     return make("section", {}, make("h2", { textContent: "Stats" }), list);
   }
 
-  #map(entry) {
-    const frame = make("div", { className: "map" });
-    const redraw = () => {
-      entry.hasMap = true;
-      this.save();
-      draw();
-    };
-    const choose = (label) => button(label, () => this.maps.choose(entry.id, redraw));
-    const draw = async () => {
-      if (!entry.hasMap) return frame.replaceChildren(choose("Add map picture…"));
-      let url = null;
-      try {
-        url = await this.maps.load(entry.id);
-      } catch (error) {
-        this.onProblem(`The map couldn't be opened: ${error}`);
-      }
-      if (!url) return frame.replaceChildren(make("p", { textContent: "The map is missing." }), choose("Add map picture…"));
-      this.#mapUrls.push(url);
-      const label = `Open the map of ${entry.name}`;
-      const remove = async () => {
+  #maps(entry, index) {
+    const { atlas } = this.maps;
+    const maps = atlas.of(entry.id);
+    const add = () =>
+      this.maps.choose(async (file) => {
+        const map = atlas.add(entry.id, maps.length ? `Map ${maps.length + 1} of ${entry.name}` : `Map of ${entry.name}`);
         try {
-          await this.maps.remove(entry.id);
+          await this.maps.savePicture(map.id, file);
         } catch (error) {
-          return this.onProblem(`The map couldn't be removed: ${error}`);
+          atlas.remove(map);
+          throw error;
         }
-        entry.hasMap = false;
-        this.save();
-        draw();
-      };
-      frame.replaceChildren(
-        make(
-          "button",
-          { type: "button", className: "map-preview", ariaLabel: label, on: { click: () => this.#viewMap(entry, url) } },
-          make("img", { src: url, alt: "" }),
-        ),
-        make("div", { className: "adders" }, choose("Replace map…"), button("Remove map", remove)),
-      );
-    };
-    draw();
-    return make("section", {}, make("h2", { textContent: "Map" }), frame);
+        this.maps.save();
+        this.#render();
+      });
+    return make(
+      "section",
+      { className: "maps" },
+      make("h2", { textContent: maps.length > 1 ? "Maps" : "Map" }),
+      atlas.party === entry.id ? make("p", { className: "party-here", textContent: "The party is here." }) : null,
+      ...maps.map((map) => this.#mapCard(entry, map, maps.length > 1)),
+      make("div", { className: "adders" }, button(maps.length ? "Add another map…" : "Add map picture…", add)),
+    );
   }
 
-  #viewMap(entry, url) {
-    this.viewer.replaceChildren(
-      button("", () => this.viewer.close(), { className: "close", ariaLabel: "Close", title: "Close" }),
-      make("img", { src: url, alt: `Map of ${entry.name}` }),
+  /** One map on a location's page. The other window can replace the map, so it is looked up each time. */
+  #mapCard(entry, { id }, oneOfSeveral) {
+    const { atlas } = this.maps;
+    const map = () => atlas.get(id);
+    const change = (action) => {
+      action();
+      this.maps.save();
+      this.#render();
+    };
+
+    const name = make("input", { className: "map-name", ariaLabel: "Map name", value: map().name, autocomplete: "off" });
+    name.addEventListener("input", () => {
+      if (!name.value.trim()) return;
+      map().name = name.value.trim();
+      this.maps.save();
+    });
+    name.addEventListener("change", () => (name.value = map().name));
+
+    const image = make("img", { alt: "" });
+    const preview = make(
+      "button",
+      { type: "button", className: "map-preview", ariaLabel: `Set up ${map().name}`, disabled: true },
+      image,
     );
-    this.viewer.showModal();
+    const setUp = button("Set up…", () => this.editor.edit(map(), image.src), { disabled: true });
+    preview.addEventListener("click", () => this.editor.edit(map(), image.src));
+    const missing = make("p", { textContent: "The picture is missing. Choose it again with Replace.", hidden: true });
+    this.maps.load(id).then(
+      (url) => {
+        if (!url) return (missing.hidden = false);
+        if (!preview.isConnected) return URL.revokeObjectURL(url);
+        this.#mapUrls.push(url);
+        image.src = url;
+        preview.disabled = setUp.disabled = false;
+      },
+      (error) => this.onProblem(`The map couldn't be opened: ${error}`),
+    );
+
+    const replace = () =>
+      this.maps.choose(async (file) => {
+        await this.maps.savePicture(id, file);
+        change(() => (map().revision = (map().revision ?? 0) + 1));
+      });
+    const remove = async () => {
+      if (await this.#removeMap(map())) this.#render();
+    };
+    const actions = make("div", { className: "adders" });
+    const reset = () =>
+      actions.replaceChildren(
+        button("View map", () => this.maps.view(map()), { className: "view" }),
+        setUp,
+        button("Replace…", replace),
+        button("Remove…", ask),
+      );
+    const ask = () => {
+      const keep = button("Keep", reset);
+      actions.replaceChildren(
+        make("p", { textContent: `Remove ${map().name} and everything placed on it?` }),
+        button("Remove", remove, { className: "danger" }),
+        keep,
+      );
+      keep.focus();
+    };
+    reset();
+
+    let main = null;
+    if (oneOfSeveral) {
+      const isMain = atlas.mainOf(entry.id).id === id;
+      const choice = make("input", { type: "radio", name: `main-${entry.id}`, checked: isMain });
+      choice.addEventListener("change", () => change(() => atlas.setMain(map())));
+      main = make("label", { className: "check" }, choice, "Opens when players click this location");
+    }
+    const label = labelPicker(map(), (value) => change(() => (map().label = value)));
+    return make("div", { className: "map" }, name, label, preview, missing, actions, main);
+  }
+
+  /** Removes a map and its picture. Returns whether it worked. */
+  async #removeMap(map) {
+    try {
+      await this.maps.removePicture(map.id);
+    } catch (error) {
+      this.onProblem(`The map couldn't be removed: ${error}`);
+      return false;
+    }
+    this.maps.atlas.remove(map);
+    this.maps.save();
+    return true;
+  }
+
+  /** Draws the menu again after something else changed what it shows. */
+  refresh() {
+    if (this.#dragon) this.#render();
   }
 
   #forgetMaps() {
@@ -431,9 +495,10 @@ export class Menu {
     const ask = () => {
       const held = this.campaign.entries.filter((other) => other.parent === entry.id);
       const hasSessions = entry.kind === "plot" && this.campaign.related(entry, "session").length > 0;
+      const hasMaps = this.maps.atlas.of(entry.id).length > 0;
       const isOwner = held.some((other) => other.kind === "item");
       const kept = isOwner ? " Their items are kept, without an owner." : " Whatever is inside it moves up a level.";
-      const question = `Delete ${entry.name}?${held.length ? kept : ""}${hasSessions ? " Its sessions are kept." : ""}`;
+      const question = `Delete ${entry.name}?${held.length ? kept : ""}${hasSessions ? " Its sessions are kept." : ""}${hasMaps ? " Its maps are deleted too." : ""}`;
       const keep = button("Keep", reset);
       place.replaceChildren(
         make("p", { textContent: question }),
@@ -449,13 +514,11 @@ export class Menu {
   }
 
   async #delete(entry) {
-    if (entry.hasMap) {
-      try {
-        await this.maps.remove(entry.id);
-      } catch (error) {
-        return this.onProblem(`The map couldn't be removed: ${error}`);
-      }
+    for (const map of this.maps.atlas.of(entry.id)) {
+      if (!(await this.#removeMap(map))) return;
     }
+    this.maps.atlas.forget(entry);
+    this.maps.save();
     const column = this.#trail.findIndex(({ id }) => id === entry.id);
     this.campaign.remove(entry.id);
     this.save();

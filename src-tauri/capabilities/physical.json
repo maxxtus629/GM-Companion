@@ -1,0 +1,14 @@
+{
+  "identifier": "physical",
+  "description": "The window players see gets maps and names, never the notes.",
+  "windows": [
+    "physical"
+  ],
+  "permissions": [
+    "allow-load-names",
+    "allow-load-maps",
+    "allow-save-maps",
+    "allow-load-picture",
+    "core:event:allow-listen"
+  ]
+}

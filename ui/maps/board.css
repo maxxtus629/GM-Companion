@@ -1,0 +1,273 @@
+/* A map and what is on it, used by both the Spiritual and the Physical window. */
+.board {
+  position: relative;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  overflow: hidden;
+  background: #000;
+  --engraved: "Hoefler Text", Baskerville, Georgia, serif;
+}
+
+.board-sheet {
+  position: relative;
+  aspect-ratio: var(--shape);
+  width: min(100cqw, 100cqh * var(--shape));
+  container-type: size;
+  touch-action: none;
+}
+
+.board-picture,
+.board-layer,
+.board-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.board-picture {
+  pointer-events: none;
+}
+
+.board-layer {
+  pointer-events: none;
+}
+
+.board-lines {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.board-lines * {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.board button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.board .tag {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% 2px;
+  width: max-content;
+  max-width: 180px;
+  padding: 0 7px 1px;
+  font: 15px/1.35 var(--engraved);
+  color: #161616;
+  background: #fbfbf9;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* Point crawls */
+.path-edge {
+  stroke: #161616;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.path {
+  stroke: #fbfbf9;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.path-target {
+  stroke: transparent;
+  stroke-width: 20;
+  pointer-events: stroke;
+}
+
+.path-target:hover {
+  stroke: rgb(161 22 22 / 0.65);
+}
+
+.board .point {
+  width: 30px;
+  height: 30px;
+  translate: -50% -50%;
+}
+
+.dot {
+  position: absolute;
+  inset: 5px;
+  border: 3px solid #161616;
+  border-radius: 50%;
+  background: #fbfbf9;
+  box-shadow: 0 0 0 1.5px #fbfbf9;
+}
+
+/* Filled in where there is a map to open. */
+.leads .dot {
+  background: #1d6b43;
+}
+
+.point:is(:hover, :focus-visible) .dot {
+  inset: 2px;
+}
+
+.point.selected .dot {
+  box-shadow: 0 0 0 5px #f0b429;
+}
+
+.ghost {
+  position: absolute;
+  opacity: 0.8;
+}
+
+.ghost .dot {
+  border-style: dashed;
+}
+
+.board .party {
+  z-index: 5;
+  width: 58px;
+  height: 27px;
+  font: 600 14px/27px var(--engraved);
+  color: #fff;
+  background: #a11616;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1.5px #fff, 0 3px 8px rgb(0 0 0 / 0.5);
+}
+
+.board .party::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50%;
+  border: 7px solid transparent;
+  border-top-color: #a11616;
+  border-bottom: 0;
+}
+
+.board-layer .party {
+  translate: -50% calc(-100% - 18px);
+}
+
+.board-tray {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px 9px 9px;
+  font: 14px/1.3 var(--engraved);
+  color: #161616;
+  background: #fbfbf9;
+}
+
+.board-tray:empty {
+  display: none;
+}
+
+.board-tray .party {
+  position: relative;
+}
+
+/* Battle maps. --square is the width of one square, as a percentage of the picture's. */
+.grid-edge {
+  stroke: rgb(255 255 255 / 0.5);
+  stroke-width: 2.5;
+}
+
+.grid {
+  stroke: rgb(0 0 0 / 0.7);
+  stroke-width: 1;
+}
+
+.obstacle {
+  position: absolute;
+  width: calc(var(--square) * 1cqw);
+  height: calc(var(--square) * 1cqw);
+  background: center / 100% 100% no-repeat;
+}
+
+.obstacle[data-kind="wall"] { background-image: url("obstacles/wall.svg"); }
+.obstacle[data-kind="rock"] { background-image: url("obstacles/rock.svg"); }
+.obstacle[data-kind="tree"] { background-image: url("obstacles/tree.svg"); }
+.obstacle[data-kind="water"] { background-image: url("obstacles/water.svg"); }
+.obstacle[data-kind="rubble"] { background-image: url("obstacles/rubble.svg"); }
+.obstacle[data-kind="fire"] { background-image: url("obstacles/fire.svg"); }
+
+.board .token {
+  --across: calc(var(--square) * var(--size) * 1cqw);
+  width: var(--across);
+  height: var(--across);
+}
+
+.face {
+  position: absolute;
+  inset: 6%;
+  display: grid;
+  place-items: center;
+  font: 600 calc(var(--across) * 0.38) / 1 var(--engraved);
+  border-radius: 50%;
+  background: #7a1f1f;
+  box-shadow: 0 0 0 1.5px #fff, 0 2px 6px rgb(0 0 0 / 0.55);
+}
+
+.token[data-kind="player"] .face {
+  background: #2a4a94;
+}
+
+.token[data-kind="npc"] .face {
+  background: #1d6b43;
+}
+
+.board .token .tag {
+  top: auto;
+  bottom: 0;
+  translate: -50%;
+  max-width: 100%;
+  padding: 0 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(9px, var(--square) * 0.24cqw, 15px);
+}
+
+/* Names are cut to fit their square, so neighbors stay readable. Pointing at one shows it all. */
+.board .token:is(:hover, :focus-visible, .selected) {
+  z-index: 3;
+}
+
+.board .token:is(:hover, :focus-visible, .selected) .tag {
+  max-width: none;
+}
+
+.board .token.selected .face {
+  box-shadow: 0 0 0 4px #f0b429;
+}
+
+.board .token:focus-visible {
+  outline: 0;
+}
+
+.board .token:focus-visible .face {
+  outline: 3px solid #f0b429;
+}
+
+.board .dragging {
+  z-index: 10;
+  opacity: 0.85;
+}
+
+/* While editing one thing, the others keep out of the way. */
+.board-sheet[data-tool="points"] { cursor: crosshair; }
+.board-sheet[data-tool="obstacles"] { cursor: cell; }
+.board-sheet[data-tool="grid"] { cursor: move; }
+.board-sheet:is([data-tool="obstacles"], [data-tool="grid"]) .token { pointer-events: none; opacity: 0.55; }
+.board-sheet[data-tool="paths"] .party { pointer-events: none; opacity: 0.55; }

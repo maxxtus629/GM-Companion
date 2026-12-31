@@ -7,7 +7,7 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "label": "physical", "title": "The Physical Realm", "x": 20, "y": 60, "width": 460, "height": 600 },
+      { "label": "physical", "title": "The Physical Realm", "url": "physical.html", "x": 20, "y": 60, "width": 460, "height": 600 },
       { "label": "cognitive", "title": "The Cognitive Realm", "x": 490, "y": 60, "width": 460, "height": 600 },
       {
         "label": "spiritual",

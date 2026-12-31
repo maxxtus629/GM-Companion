@@ -58,6 +58,12 @@ fn show_window(app: &AppHandle, label: &str) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Brings the players' window forward, opening it again if it was closed.
+#[tauri::command]
+async fn show_physical(app: AppHandle) -> Result<(), String> {
+    show_window(&app, "physical").map_err(|error| error.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -65,9 +71,13 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             notes::load_notes,
             notes::save_notes,
+            notes::load_names,
+            notes::load_maps,
+            notes::save_maps,
             notes::load_picture,
             notes::save_picture,
             notes::delete_picture,
+            show_physical,
         ])
         .menu(menu)
         .on_menu_event(|app, event| match event.id().as_ref() {

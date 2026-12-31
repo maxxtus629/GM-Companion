@@ -3,9 +3,20 @@
 A Mac app for organizing and running tabletop RPG sessions. It opens three windows:
 
 - **The Spiritual Realm** is for the game master only. Each dragon opens a set of notes: Plot, Sessions, Locations, NPCs, Players and Items.
-- **The Physical Realm** and **The Cognitive Realm** are empty for now.
+- **The Physical Realm** is for players to see. It shows the map you choose, and never your notes.
+- **The Cognitive Realm** is empty for now.
 
-Notes save as you type, on your Mac only, in `~/Library/Application Support/io.github.maxxtus629.gm-companion`.
+## Maps
+
+Open a location's page under Locations and add a map picture. A location can have several. Give each a label, choose **Set up…**, and choose **View map** to put it in the Physical window.
+
+- **Point crawl:** click the map to add locations as points, then join them with paths. In the Physical window, clicking a point opens that location's map, and the party token can be dragged to any point.
+- **Battle map:** line up the grid, add tokens and paint obstacles. Tokens stay where you leave them until you choose **Combat finished**.
+- **Hex crawl** and unlabeled maps show as plain pictures for now.
+
+## Your notes
+
+Notes and maps save as you work, on your Mac only, in `~/Library/Application Support/io.github.maxxtus629.gm-companion`.
 
 The dragon picture is by Esther Hi’ilani Candari. It isn't included in this repository or in the app, so the Spiritual window asks you to choose your own copy the first time.
 
@@ -30,7 +41,7 @@ npm install
 npm run tauri dev
 ```
 
-The windows are listed in `src-tauri/tauri.conf.json`. The dragons, their tabs and their clickable areas are in `ui/spiritual/dragons.js`. Run the tests with `npm test`.
+The windows are listed in `src-tauri/tauri.conf.json`. The dragons, their tabs and their clickable areas are in `ui/spiritual/dragons.js`. Maps are drawn by `ui/maps/board.js` in both windows. Run the tests with `npm test`.
 
 ## Release
 
